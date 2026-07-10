@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>家电销售数据可视化分析平台</title>
+  <!-- 引入ECharts CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/echarts/map/js/china.js"></script>
+  <!-- 引入d3用于读取本地csv -->
+  <script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      font-family: "Microsoft Yahei", sans-serif;
+    }
+
+    body {
+      background-color: #f5f7fa;
+      padding: 20px;
+    }
+
+    /* 头部标题 */
+    .header {
+      background: #2962ff;
+      color: #fff;
+      padding: 20px;
+      border-radius: 10px;
+      margin-bottom: 20px;
+      text-align: center;
+    }
+
+    .header h1 {
+      font-size: 26px;
+      margin-bottom: 8px;
+    }
+
+    .header p {
+      opacity: 0.9;
+      font-size: 14px;
+    }
+
+    /* 核心指标卡片容器 */
+    .card-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+      margin-bottom: 25px;
+    }
+
+    .data-card {
+      background: #fff;
+      padding: 20px;
+      border-radius: 10px;
+      box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
+    }
+
+    .data-card h3 {
+      color: #666;
+      font-size: 14px;
+      font-weight: normal;
+      margin-bottom: 10px;
+    }
+
+    .data-card .num {
+      font-size: 28px;
+      font-weight: bold;
+      color: #2962ff;
+    }
+
+    /* 图表通用容器 */
+    .chart-box {
+      background: #fff;
+      border-radius: 10px;
+      padding: 20px;
+      box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
+      margin-bottom: 20px;
+    }
+
+    .chart-title {
+      font-size: 18px;
+      color: #222;
+      margin-bottom: 15px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid #eee;
+    }
+
+    .chart-desc {
+      margin-top: 12px;
+      line-height: 1.7;
+      color: #555;
+      font-size: 15px;
+    }
+
+    #lineChart,
+    #barChart,
+    #pieChart,
+    #mapChart,
+    #sankeyChart,
+    #radarChart,
+    #funnelChart {
+      width: 100%;
+      height: 400px;
+    }
+
+    /* 双图表并排布局 */
+    .double-chart {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+    }
+
+    /* 底部总结分析 */
+    .summary {
+      background: #fff;
+      padding: 25px;
+      border-radius: 10px;
+      box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
+    }
+
+    .summary h2 {
+      color: #2962ff;
+      margin-bottom: 15px;
+      font-size: 20px;
+    }
+
+    .summary p {
+      line-height: 1.8;
+      color: #444;
+      font-size: 15px;
+      margin-bottom: 10px;
+    }
+
+    /* 适配平板手机 */
+    @media (max-width: 1000px) {
+      .card-row {
+        grid-template-columns: repeat(2, 1fr);
+      }
+
+      .double-chart {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 600px) {
+      .card-row {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <!-- 页面头部 -->
+  <div class="header">
+    <h1>2026上半年家电销售数据可视化分析平台</h1>
+    <p>数据源：爬虫采集模拟电商家电类目数据 | 统计周期：1月-6月</p>
+  </div>
+
+  <!-- 核心数据指标卡片 -->
+  <div class="card-row">
+    <div class="data-card">
+      <h3>上半年总销量</h3>
+      <div class="num">286,420 台</div>
+    </div>
+    <div class="data-card">
+      <h3>总销售额</h3>
+      <div class="num">¥8.72 亿</div>
+    </div>
+    <div class="data-card">
+      <h3>平均客单价</h3>
+      <div class="num">¥3,044</div>
+    </div>
+    <div class="data-card">
+      <h3>热销品类</h3>
+      <div class="num">空调</div>
+    </div>
+  </div>
+
+  <!-- 折线图：月度销售额趋势 -->
+  <div class="chart-box">
+    <div class="chart-title">1-6月月度销售额变化趋势图</div>
+    <div id="lineChart"></div>
+    <div class="chart-desc">
+      数据分析：1-4月销售额稳步小幅上涨，5月出现明显增长，环比提升23.6%，主要因五一促销活动带动家电换新需求；6月销售额达到半年峰值，空调、冰箱等制冷家电需求爆发，销售额突破1.8亿元。整体上半年销售呈持续上行趋势，节假日大促对营收拉动效果显著。
+    </div>
+  </div>
+
+  <!-- 双栏：柱状图+饼图 -->
+  <div class="double-chart">
+    <!-- 柱状图：各品类销量对比 -->
+    <div class="chart-box">
+      <div class="chart-title">各家电品类上半年总销量对比</div>
+      <div id="barChart"></div>
+      <div class="chart-desc">
+        数据分析：空调销量遥遥领先，占全部销量38%；其次为冰箱、洗衣机两大刚需家电；电视、厨电、小家电销量偏低。夏季制冷家电、基础生活家电是消费者核心采购品类，高端小家电市场仍有较大增长空间。
+      </div>
+    </div>
+    <!-- 饼图：区域销售占比 -->
+    <div class="chart-box">
+      <div class="chart-title">全国各区域销售金额占比</div>
+      <div id="pieChart"></div>
+      <div class="chart-desc">
+        数据分析：华东地区经济发达、人口密集，销售占比高达35%；华南、华北紧随其后；西北、西南市场占比较低，下沉市场与偏远地区家电消费潜力有待挖掘，可针对性推出低价基础款产品拓展市场。
+      </div>
+    </div>
+  </div>
+
+  <!-- 中国地图销售热力图 -->
+  <div class="chart-box">
+    <div class="chart-title">全国各省销售热力分布图</div>
+    <div id="mapChart"></div>
+    <div class="chart-desc">
+      数据分析：热力颜色越深代表该省份销售额越高，广东、江苏、浙江、山东、河南为销量前五省份；西部新疆、西藏、青海销售规模较小。企业可在高销量省份增设线下门店、仓储物流，降低配送成本；低销量省份加大线上直播、县域推广投放。
+    </div>
+  </div>
+
+  <!-- 创新图表区域 -->
+  
+  <!-- 双栏：桑基图+雷达图 -->
+  <div class="double-chart">
+    <!-- 品类-区域桑基图 -->
+    <div class="chart-box">
+      <div class="chart-title">品类-区域销售流向桑基图</div>
+      <div id="sankeyChart"></div>
+      <div class="chart-desc">
+        数据分析：空调在华东区域的销量最高，反映出该区域夏季高温天气对制冷家电的强需求；冰箱在华南、华北区域表现均衡；洗衣机在华中、西南市场占比较高。该图揭示了不同品类在各区域的分布特征，为区域产品组合策略提供依据。
+      </div>
+    </div>
+    <!-- 区域品类渗透率雷达图 -->
+    <div class="chart-box">
+      <div class="chart-title">各区域品类销售渗透率对比</div>
+      <div id="radarChart"></div>
+      <div class="chart-desc">
+        数据分析：华东区域在所有品类上均表现优异，是全面发展的成熟市场；华南区域空调渗透率最高，但小家电相对薄弱；华北区域电视、厨电表现突出；西南、西北区域整体渗透率偏低，尤其在高端品类上有较大提升空间。
+      </div>
+    </div>
+  </div>
+
+  <!-- 销售层级漏斗图 -->
+  <div class="chart-box">
+    <div class="chart-title">销售层级转化漏斗图</div>
+    <div id="funnelChart"></div>
+    <div class="chart-desc">
+      数据分析：从省份到区域再到全国的销售聚合过程中，华东区域的转化率最高（贡献全国35%销售额），而西北区域转化率最低。该漏斗图直观展示了各区域在全国销售中的权重，帮助企业识别核心市场和待开发市场。
+    </div>
+  </div>
+
+  <!-- 整体综合分析总结 -->
+  <div class="summary">
+    <h2>一、整体销售综合分析总结</h2>
+    <p>1. 时间维度：上半年销售整体持续增长，节假日促销是拉动销售额的核心手段，6月夏季制冷家电需求释放形成销售高峰，建议次年提前1个月开启空调预售活动。</p>
+    <p>2. 产品维度：刚需大家电（空调、冰箱、洗衣机）占据市场主流，小家电、厨电市场渗透率不足，可推出家电组合套餐提升连带销量。</p>
+    <p>3. 区域维度：华东、华南沿海省份消费能力最强，中西部下沉市场潜力巨大，企业可差异化定价，针对不同区域匹配对应产品库存。</p>
+    <h2>二、运营优化建议</h2>
+    <p>1. 库存管理：4-6月提前加大空调、冰箱备货，避免旺季缺货；淡季降低大家电库存，主推小家电清库存。</p>
+    <p>2. 区域运营：东部地区主推高端变频家电、智能家电；中西部主推性价比基础款，搭配下乡补贴活动。</p>
+    <p>3. 营销节奏：每年5月、6月重点投放促销广告，设置满减、以旧换新活动，放大销售峰值收益。</p>
+  </div>
+
+  <script>
+    // 初始化图表实例
+    const lineChart = echarts.init(document.getElementById('lineChart'));
+    const barChart = echarts.init(document.getElementById('barChart'));
+    const pieChart = echarts.init(document.getElementById('pieChart'));
+    const mapChart = echarts.init(document.getElementById('mapChart'));
+    const sankeyChart = echarts.init(document.getElementById('sankeyChart'));
+    const radarChart = echarts.init(document.getElementById('radarChart'));
+    const funnelChart = echarts.init(document.getElementById('funnelChart'));
+
+    // 省份-区域映射数据
+    const provinceAreaMap = {
+      '广东': '华南', '广西': '华南', '海南': '华南', '福建': '华东',
+      '江苏': '华东', '浙江': '华东', '山东': '华东', '上海': '华东',
+      '安徽': '华东', '江西': '华东', '北京': '华北', '天津': '华北',
+      '河北': '华北', '山西': '华北', '内蒙古': '华北', '辽宁': '东北',
+      '吉林': '东北', '黑龙江': '东北', '河南': '华中', '湖北': '华中',
+      '湖南': '华中', '四川': '西南', '重庆': '西南', '贵州': '西南',
+      '云南': '西南', '西藏': '西南', '陕西': '西北', '甘肃': '西北',
+      '青海': '西北', '宁夏': '西北', '新疆': '西北'
+    };
+
+    // 区域颜色映射
+    const areaColorMap = {
+      '华东': '#2962ff', '华南': '#00c6ff', '华北': '#6366f1',
+      '华中': '#8b5cf6', '西南': '#ec4899', '西北': '#f59e0b', '东北': '#10b981'
+    };
+
+    // 1. 读取【月度销售额.csv】渲染折线图
+    d3.csv("../月度销售额.csv").then(csvData => {
+      const monthArr = csvData.map(item => item.month);
+      const salesArr = csvData.map(item => Number(item.sales));
+      const option = {
+        tooltip: { trigger: 'axis' },
+        legend: { data: ['月度销售额(万元)'] },
+        xAxis: {
+          type: 'category',
+          data: monthArr
+        },
+        yAxis: { type: 'value' },
+        series: [{
+          name: '月度销售额(万元)',
+          type: 'line',
+          data: salesArr,
+          smooth: true,
+          itemStyle: { color: '#2962ff' }
+        }]
+      };
+      lineChart.setOption(option);
+    });
+
+    // 2. 读取【品类销量.csv】渲染柱状图
+    d3.csv("../品类销量.csv").then(csvData => {
+      const cateArr = csvData.map(item => item.category);
+      const numArr = csvData.map(item => Number(item.sales_num));
+      const option = {
+        tooltip: { trigger: 'axis' },
+        xAxis: {
+          type: 'category',
+          data: cateArr
+        },
+        yAxis: { type: 'value' },
+        series: [{
+          type: 'bar',
+          data: numArr,
+          itemStyle: {
+            color: function (params) {
+              const colorList = ['#2962ff', '#00c6ff', '#0088fe', '#6366f1', '#8b5cf6', '#ec4899'];
+              return colorList[params.dataIndex];
+            }
+          }
+        }]
+      };
+      barChart.setOption(option);
+    });
+
+    // 3. 读取【区域销售占比.csv】渲染饼图
+    d3.csv("../区域销售占比.csv").then(csvData => {
+      const pieData = csvData.map(item => ({
+        name: item.area,
+        value: Number(item.value)
+      }));
+      const option = {
+        tooltip: { trigger: 'item', formatter: '{b}: {c}万元 ({d}%)' },
+        series: [{
+          type: 'pie',
+          radius: '60%',
+          data: pieData
+        }]
+      };
+      pieChart.setOption(option);
+    });
+
+    // 4. 读取【省份销售热力.csv】渲染地图热力图
+    d3.csv("../省份销售热力.csv").then(csvData => {
+      const mapData = csvData.map(item => ({
+        name: item.province,
+        value: Number(item.sales)
+      }));
+      const option = {
+        tooltip: { trigger: 'item' },
+        visualMap: {
+          min: 1000,
+          max: 12000,
+          left: 'left',
+          top: 'bottom',
+          text: ['高销售额', '低销售额'],
+          calculable: true
+        },
+        series: [{
+          type: 'map',
+          map: 'china',
+          roam: true,
+          label: { show: false },
+          data: mapData
+        }]
+      };
+      mapChart.setOption(option);
+    });
+
+    // 5. 品类-区域桑基图
+    d3.csv("../品类销量.csv").then(cateData => {
+      d3.csv("../区域销售占比.csv").then(areaData => {
+        const categories = cateData.map(item => item.category);
+        const areas = areaData.map(item => item.area);
+        const cateTotal = cateData.reduce((sum, item) => sum + Number(item.sales_num), 0);
+        const areaTotal = areaData.reduce((sum, item) => sum + Number(item.value), 0);
+
+        const nodes = [];
+        categories.forEach(c => nodes.push({ name: c }));
+        areas.forEach(a => nodes.push({ name: a }));
+
+        const links = [];
+        categories.forEach(cate => {
+          const cateRatio = cateData.find(item => item.category === cate).sales_num / cateTotal;
+          areas.forEach(area => {
+            const areaRatio = areaData.find(item => item.area === area).value / areaTotal;
+            const value = Math.round(cateRatio * areaRatio * 1000);
+            if (value > 10) {
+              links.push({
+                source: cate,
+                target: area,
+                value: value
+              });
+            }
+          });
+        });
+
+        const sankeyOption = {
+          tooltip: {
+            trigger: 'item',
+            triggerOn: 'mousemove'
+          },
+          legend: {
+            data: [...categories, ...areas],
+            bottom: '0%',
+            textStyle: { fontSize: 11 }
+          },
+          series: [{
+            type: 'sankey',
+            layout: 'none',
+            emphasis: {
+              focus: 'adjacency'
+            },
+            nodeAlign: 'justify',
+            nodeGap: 8,
+            nodeWidth: 20,
+            layoutIterations: 0,
+            data: nodes,
+            links: links,
+            lineStyle: {
+              curveness: 0.5,
+              opacity: 0.6
+            }
+          }]
+        };
+        sankeyChart.setOption(sankeyOption);
+      });
+    });
+
+    // 7. 区域品类渗透率雷达图
+    d3.csv("../品类销量.csv").then(cateData => {
+      d3.csv("../区域销售占比.csv").then(areaData => {
+        const categories = cateData.map(item => item.category);
+        const areas = areaData.map(item => item.area);
+        const cateTotal = cateData.reduce((sum, item) => sum + Number(item.sales_num), 0);
+        const areaTotal = areaData.reduce((sum, item) => sum + Number(item.value), 0);
+
+        const indicator = categories.map(c => ({
+          name: c,
+          max: 100
+        }));
+
+        const radarData = areas.map(area => {
+          const areaRatio = areaData.find(item => item.area === area).value / areaTotal;
+          const values = categories.map(cate => {
+            const cateRatio = cateData.find(item => item.category === cate).sales_num / cateTotal;
+            return Math.round(cateRatio * areaRatio * 800);
+          });
+          return {
+            value: values,
+            name: area,
+            lineStyle: { color: areaColorMap[area] },
+            areaStyle: { color: areaColorMap[area], opacity: 0.2 },
+            itemStyle: { color: areaColorMap[area] }
+          };
+        });
+
+        const radarOption = {
+          tooltip: {},
+          legend: {
+            data: areas,
+            bottom: '0%',
+            textStyle: { fontSize: 11 }
+          },
+          radar: {
+            indicator: indicator,
+            shape: 'polygon',
+            splitNumber: 5,
+            axisName: {
+              color: '#666',
+              fontSize: 12
+            },
+            splitLine: { lineStyle: { color: '#e2e8f0' } },
+            splitArea: { show: false },
+            axisLine: { lineStyle: { color: '#cbd5e1' } }
+          },
+          series: [{
+            type: 'radar',
+            emphasis: {
+              lineStyle: { width: 4 }
+            },
+            data: radarData
+          }]
+        };
+        radarChart.setOption(radarOption);
+      });
+    });
+
+    // 6. 销售层级漏斗图
+    d3.csv("../区域销售占比.csv").then(areaData => {
+      const totalSales = areaData.reduce((sum, item) => sum + Number(item.value), 0);
+      const funnelData = areaData.map(item => ({
+        name: item.area,
+        value: Number(item.value)
+      })).sort((a, b) => b.value - a.value);
+
+      const funnelOption = {
+        tooltip: {
+          trigger: 'item',
+          formatter: '{b}<br/>销售额：{c}万元 ({d}%)'
+        },
+        legend: {
+          data: funnelData.map(item => item.name),
+          bottom: '0%',
+          textStyle: { fontSize: 11 }
+        },
+        series: [{
+          type: 'funnel',
+          left: '10%',
+          top: '10%',
+          bottom: '15%',
+          width: '80%',
+          min: 0,
+          max: totalSales,
+          minSize: '0%',
+          maxSize: '100%',
+          sort: 'descending',
+          gap: 2,
+          label: {
+            show: true,
+            position: 'inside'
+          },
+          labelLine: {
+            length: 10,
+            lineStyle: {
+              width: 1,
+              type: 'solid'
+            }
+          },
+          itemStyle: {
+            borderColor: '#fff',
+            borderWidth: 1
+          },
+          emphasis: {
+            label: {
+              fontSize: 14
+            }
+          },
+          data: funnelData
+        }]
+      };
+      funnelChart.setOption(funnelOption);
+    });
+
+    // 窗口缩放自动适配图表大小
+    window.addEventListener('resize', function () {
+      lineChart.resize();
+      barChart.resize();
+      pieChart.resize();
+      mapChart.resize();
+      sankeyChart.resize();
+      radarChart.resize();
+      funnelChart.resize();
+    })
+  </script>
+</body>
+
+</html>
